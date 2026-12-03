@@ -64,8 +64,8 @@ class Neo4jClient:
         limit: int = 5,
     ) -> List[EvidenceItem]:
         """
-        Return evidence of claims that share an entity with the claims of the
-        seed chunks, given as (paper_id, chunk_index). Seed chunks are excluded.
+        Return evidence from other papers whose claims share an entity with the
+        claims of the seed chunks, given as (paper_id, chunk_index); one item per chunk.
         """
         seeds = [[paper_id, int(chunk_index)] for paper_id, chunk_index in seed_chunks]
         if not seeds:
@@ -91,30 +91,33 @@ class Neo4jClient:
     MATCH (seed:Claim)-[:SUPPORTED_BY]->(se:Evidence)
     WHERE [se.paper_id, se.chunk_index] IN $seeds
 
-    // seed claim -> entity -> other claim
-    MATCH (seed)-[:MENTIONS]->(n:Entity)<-[:MENTIONS]-(other:Claim)
-    WHERE other <> seed
-    WITH DISTINCT other, n
+    // seed claim -> entity -> claim with evidence in another paper
+    MATCH (seed)-[:MENTIONS]->(n:Entity)<-[:MENTIONS]-(other:Claim)-[:SUPPORTED_BY]->(e:Evidence)
+    WHERE e.paper_id <> se.paper_id
+      AND NOT [e.paper_id, e.chunk_index] IN $seeds
+    WITH DISTINCT other, e, n
 
     // number of papers mentioning the entity
     MATCH (n)<-[:MENTIONS]-(:Claim)-[:SUPPORTED_BY]->(anyEv:Evidence)
-    WITH other, n, count(DISTINCT anyEv.paper_id) AS papers_with_entity
-
-    // evidence of the other claim
-    MATCH (other)-[:SUPPORTED_BY]->(e:Evidence)
-    WHERE NOT [e.paper_id, e.chunk_index] IN $seeds
+    WITH other, e, n, count(DISTINCT anyEv.paper_id) AS papers_with_entity
     WITH other, e,
          sum(1.0 / papers_with_entity) AS score,
          collect(DISTINCT n.name) AS shared_entities
-    OPTIONAL MATCH (p:Paper {paper_id: e.paper_id})
-    RETURN other.text AS claim,
-           e.text AS evidence_sentence,
-           e.paper_id AS paper_id,
-           e.chunk_index AS chunk_index,
+    ORDER BY score DESC, e.paper_id, e.chunk_index, other.text
+
+    // best item per chunk
+    WITH e.paper_id AS paper_id, e.chunk_index AS chunk_index,
+         collect({claim: other.text, evidence_sentence: e.text,
+                  shared_entities: shared_entities, score: score})[0] AS best
+    OPTIONAL MATCH (p:Paper {paper_id: paper_id})
+    RETURN best.claim AS claim,
+           best.evidence_sentence AS evidence_sentence,
+           paper_id,
+           chunk_index,
            p.source AS source,
-           shared_entities,
-           score
-    ORDER BY score DESC, paper_id, chunk_index, claim
+           best.shared_entities AS shared_entities,
+           best.score AS score
+    ORDER BY score DESC, paper_id, chunk_index
     LIMIT $limit
     """
 

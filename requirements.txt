@@ -10,3 +10,4 @@ tqdm
 rich
 numpy
 pandas
+sentence-transformers

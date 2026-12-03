@@ -1,17 +1,9 @@
 # evaluation/check_gold.py
 """
-Check the question file and turn gold quotes into gold chunk ids.
-
-Each answerable question lists the FACTS needed for its answer. Each fact
-has one or more verbatim quotes from a paper (alternatives: the same fact
-may be stated in several places). A chunk is a gold chunk for a fact if it
-contains one of that fact's quotes in full.
-
-Quotes are matched after removing everything except letters and digits,
-because PDF text extraction breaks lines and hyphenates words.
+Check the question file and map gold quotes to chunk ids.
 
 Usage:  python -m evaluation.check_gold [path/to/questions.jsonl]
-Exit code 1 if any quote is not found in any chunk or is too long.
+Exit code 1 if a quote is not found in any chunk or is too long.
 """
 import json
 import re
@@ -23,7 +15,7 @@ import chromadb
 
 from src.config import CHROMA_COLLECTION, CHROMA_DB_PATH
 
-MAX_QUOTE_CHARS = 200  # = chunk overlap, so a quote always fits inside one chunk
+MAX_QUOTE_CHARS = 200  # chunk overlap
 
 
 def norm(text: str) -> str:
@@ -48,9 +40,18 @@ def gold_chunks_for_fact(fact: dict, chunks) -> set:
     return found
 
 
+def load_questions(path: str = "evaluation/questions.jsonl") -> list:
+    return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+
+
+def gold_for_question(question: dict, chunks) -> list:
+    """One set of gold (paper_id, chunk_index) per fact of the question."""
+    return [gold_chunks_for_fact(fact, chunks) for fact in question["gold"]]
+
+
 def main(path: str) -> int:
     chunks = load_chunks()
-    questions = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    questions = load_questions(path)
     problems = 0
     per_paper = Counter()
 
@@ -80,4 +81,4 @@ def main(path: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "evaluation/questions.draft.jsonl"))
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "evaluation/questions.jsonl"))

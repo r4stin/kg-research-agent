@@ -61,8 +61,6 @@ def build_or_update_vector_store():
     # Set up Chroma persistent client
     client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
 
-    # We compute embeddings ourselves (embed_texts) and hand Chroma the
-    # vectors, so Chroma only stores and searches them. Cosine distance.
     collection = client.get_or_create_collection(
         name=CHROMA_COLLECTION,
         embedding_function=None,
@@ -100,8 +98,6 @@ def build_or_update_vector_store():
         print("No non-empty chunks to add.")
         return
 
-    # Report chunks the embedding model will truncate (it reads at most
-    # max_tokens() tokens; the rest of the chunk would not be searchable).
     limit = max_tokens()
     too_long = sum(count_tokens(doc) > limit for doc in all_documents)
     print(f"Embedding model: {EMBEDDING_MODEL} (token limit {limit}); "
@@ -109,8 +105,6 @@ def build_or_update_vector_store():
 
     print(f"Writing {len(all_documents)} chunks to Chroma collection {CHROMA_COLLECTION!r}...")
 
-    # upsert: re-running ingestion overwrites chunks with the same id
-    # instead of failing or duplicating them.
     collection.upsert(
         ids=all_ids,
         documents=all_documents,

@@ -13,15 +13,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "models/gemini-2.0-pro-exp")
 
-# ==== Embeddings (local SentenceTransformers model, no API key needed) ====
+# ==== Evaluation judge ====
+JUDGE_MODEL = os.getenv("JUDGE_MODEL", "gemma-4-31b-it")
+
+# ==== Embeddings ====
 EMBEDDING_MODEL = os.getenv(
     "EMBEDDING_MODEL", "sentence-transformers/multi-qa-MiniLM-L6-cos-v1"
 )
 
 # ==== Vector DB (Chroma) ====
 CHROMA_DB_PATH = os.getenv("CHROMA_DB_PATH", str(BASE_DIR / "data" / "chroma_db"))
-# One collection per embedding model: vectors from different models are not
-# comparable, so changing EMBEDDING_MODEL must never reuse an old index.
 CHROMA_COLLECTION = os.getenv(
     "CHROMA_COLLECTION",
     "research_papers__" + EMBEDDING_MODEL.split("/")[-1],

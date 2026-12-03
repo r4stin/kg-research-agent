@@ -14,8 +14,6 @@ def vector_search(query: str, k: int = 5) -> List[Dict]:
     """
     client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
 
-    # get_collection (not get_or_create): if the index for this embedding
-    # model has not been built, fail loudly instead of searching an empty one.
     collection = client.get_collection(name=CHROMA_COLLECTION, embedding_function=None)
 
     results = collection.query(

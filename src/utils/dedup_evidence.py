@@ -21,6 +21,12 @@ def _question_hash(question: str) -> str:
     return sha1(norm.encode("utf-8")).hexdigest()[:16]
 
 
+def evidence_hash(evidence_sentence: str) -> str:
+    """Short stable hash of an evidence sentence (case and whitespace ignored)."""
+    norm = _normalize_text(evidence_sentence)
+    return sha1(norm.encode("utf-8")).hexdigest()[:16]
+
+
 def _similar(a: str, b: str, threshold: float = 0.9) -> bool:
     """
     Simple similarity using SequenceMatcher.

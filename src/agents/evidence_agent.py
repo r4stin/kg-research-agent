@@ -32,7 +32,8 @@ Return your result as STRICT JSON, with the following structure:
       "evidence_sentence": "<one supporting sentence from the text>",
       "paper_id": "<paper identifier from metadata>",
       "chunk_index": <chunk index from metadata as integer>,
-      "source": "<source filename from metadata>"
+      "source": "<source filename from metadata>",
+      "entities": ["<named system, model, dataset, tool or metric the claim is about>", ...]
     },
     ...
   ]
@@ -43,6 +44,9 @@ Guidelines:
 - Prefer sentences that clearly, directly support the claim.
 - You may output between 1 and 5 items.
 - The 'evidence_sentence' should be copied or minimally edited from the chunk text.
+- 'entities' lists up to 5 proper names that appear in the claim or its evidence sentence
+  (e.g. "BERT", "ImageNet", "Wikidata"). Use the name as written in the text.
+  Do NOT list generic terms such as "paper", "model", "users" or "evaluation".
 - If the chunks do not contain enough information, return an empty 'items' list.
 """
 
@@ -134,6 +138,7 @@ Extract claims and supporting evidence as per your JSON schema.
             paper_id=it["paper_id"],
             chunk_index=it["chunk_index"],
             source=it["source"],
+            entities=[str(e) for e in (it.get("entities") or [])],
         )
         for it in items_raw
     ]

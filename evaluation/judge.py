@@ -11,12 +11,15 @@ Usage:
 import argparse
 import json
 import re
+import sys
 import time
 from pathlib import Path
 from typing import List, Optional
 
+from tqdm import tqdm
+
 from evaluation.check_gold import load_chunks, load_questions, norm
-from src.config import GOOGLE_API_KEY, JUDGE_MODEL
+from src.config import GOOGLE_API_KEY, JUDGE_API_KEY, JUDGE_BASE_URL, JUDGE_MODEL
 
 OUTPUTS = Path("evaluation/results/outputs.jsonl")
 JUDGEMENTS = Path("evaluation/results/judgements.jsonl")
@@ -65,9 +68,32 @@ Reply with JSON only, no other text, one entry per item, in the same order:
 
 def complete(prompt: str) -> str:
     """One judge call."""
-    from google import genai
+    if JUDGE_BASE_URL:
+        import httpx
 
-    client = genai.Client(api_key=GOOGLE_API_KEY)
+        headers = {"Authorization": f"Bearer {JUDGE_API_KEY}"} if JUDGE_API_KEY else {}
+        parts = []
+        with httpx.stream(
+            "POST",
+            JUDGE_BASE_URL.rstrip("/") + "/chat/completions",
+            headers=headers,
+            json={"model": JUDGE_MODEL, "temperature": 0, "seed": 0, "stream": True,
+                  "messages": [{"role": "user", "content": prompt}]},
+            timeout=httpx.Timeout(600, connect=30),
+        ) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if not line.startswith("data: ") or line == "data: [DONE]":
+                    continue
+                choices = json.loads(line[6:]).get("choices") or []
+                if choices:
+                    parts.append(choices[0].get("delta", {}).get("content") or "")
+        return "".join(parts)
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=GOOGLE_API_KEY, http_options=types.HttpOptions(timeout=120_000))
     response = client.models.generate_content(model=JUDGE_MODEL.replace("models/", ""), contents=prompt)
     return response.text or ""
 
@@ -124,6 +150,7 @@ def main() -> None:
     ap.add_argument("--attempts", type=int, default=3)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
 
     outputs = [json.loads(line) for line in Path(args.outputs).read_text().splitlines() if line.strip()]
     questions = {q["id"]: q for q in load_questions()}
@@ -142,7 +169,7 @@ def main() -> None:
     counter = [0]
     kw = {"attempts": args.attempts, "sleep": args.sleep, "counter": counter}
     with jpath.open("a") as fh:
-        for n, r in enumerate(todo, start=1):
+        for n, r in enumerate(tqdm(todo, desc="judging", unit="answer"), start=1):
             q = questions[r["id"]]
             try:
                 if r["status"] == "declined_at_planner":
@@ -153,7 +180,7 @@ def main() -> None:
                 cited = r.get("cited") or []
                 supported = judge_citations(cited, **kw) if cited else []
             except Exception as e:
-                print(f"[{n}/{len(todo)}] {key(r)} FAILED: {str(e)[:120]}", flush=True)
+                tqdm.write(f"[{n}/{len(todo)}] {key(r)} FAILED: {str(e)[:120]}")
                 continue
             citations = [
                 {"claim": c["claim"], "evidence_sentence": c["evidence_sentence"],
@@ -166,8 +193,8 @@ def main() -> None:
                    "citations": citations, "judge": JUDGE_MODEL}
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
             fh.flush()
-            print(f"[{n}/{len(todo)}] {key(r)}: {verdict['label']}, declined={verdict['declined']}, "
-                  f"citations supported {sum(supported)}/{len(supported)}", flush=True)
+            tqdm.write(f"[{n}/{len(todo)}] {key(r)}: {verdict['label']}, declined={verdict['declined']}, "
+                       f"citations supported {sum(supported)}/{len(supported)}")
     print(f"Judge calls made (including retries): {counter[0]}")
 
 

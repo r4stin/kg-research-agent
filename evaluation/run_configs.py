@@ -11,9 +11,12 @@ Usage:
 """
 import argparse
 import json
+import sys
 import time
 from pathlib import Path
 from typing import Callable, List, Optional
+
+from tqdm import tqdm
 
 from evaluation.check_gold import load_questions
 from src.config import EMBEDDING_MODEL, GEMINI_MODEL, GOOGLE_API_KEY
@@ -52,8 +55,9 @@ class Budget:
 
 def llm_only(question: str) -> str:
     from google import genai
+    from google.genai import types
 
-    client = genai.Client(api_key=GOOGLE_API_KEY)
+    client = genai.Client(api_key=GOOGLE_API_KEY, http_options=types.HttpOptions(timeout=120_000))
     response = client.models.generate_content(
         model=GEMINI_MODEL.replace("models/", ""),
         contents=LLM_ONLY_PROMPT.format(question=question),
@@ -126,6 +130,7 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--out", type=str, default=str(OUT), help="output file (use another one for trials)")
     args = ap.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
     out = Path(args.out)
 
     questions = load_questions()
@@ -156,21 +161,21 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     budget = Budget(args.sleep, args.attempts)
     with out.open("a") as fh:
-        for n, (run, q, todo) in enumerate(work, start=1):
+        for n, (run, q, todo) in enumerate(tqdm(work, desc="answering", unit="question"), start=1):
             if args.max_calls is not None and budget.calls + 5 > args.max_calls:
-                print(f"Stopping at {budget.calls} calls (--max-calls {args.max_calls}).")
+                tqdm.write(f"Stopping at {budget.calls} calls (--max-calls {args.max_calls}).")
                 break
             try:
                 records = run_question(q, run, budget, todo)
             except Exception as e:
-                print(f"[{n}/{len(work)}] run {run} {q['id']} FAILED: {str(e)[:150]}", flush=True)
+                tqdm.write(f"[{n}/{len(work)}] run {run} {q['id']} FAILED: {str(e)[:150]}")
                 continue
             for r in records:
                 r["generator"] = GEMINI_MODEL
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
             fh.flush()
-            print(f"[{n}/{len(work)}] run {run} {q['id']}: " +
-                  ", ".join(f"{r['config']}={r['status']}" for r in records), flush=True)
+            tqdm.write(f"[{n}/{len(work)}] run {run} {q['id']}: " +
+                       ", ".join(f"{r['config']}={r['status']}" for r in records))
     print(f"LLM calls made (including retries): {budget.calls}")
 
 

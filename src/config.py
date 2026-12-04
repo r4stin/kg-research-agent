@@ -15,6 +15,8 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "models/gemini-2.0-pro-exp")
 
 # ==== Evaluation judge ====
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "gemma-4-31b-it")
+JUDGE_BASE_URL = os.getenv("JUDGE_BASE_URL", "")  # OpenAI-compatible endpoint; empty = Gemini API
+JUDGE_API_KEY = os.getenv("JUDGE_API_KEY", "")
 
 # ==== Embeddings ====
 EMBEDDING_MODEL = os.getenv(

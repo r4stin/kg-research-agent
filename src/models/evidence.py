@@ -25,6 +25,11 @@ class EvidenceItem(BaseModel):
         ...,
         description="Human-readable source, usually the PDF filename.",
     )
+    entities: List[str] = Field(
+        default_factory=list,
+        description="Named things the claim is about (systems, models, datasets, tools, metrics). "
+                    "Used to link claims across papers in the knowledge graph.",
+    )
 
 
 class EvidenceResponse(BaseModel):

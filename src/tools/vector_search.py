@@ -3,25 +3,21 @@ from typing import List, Dict
 
 import chromadb
 
-from src.config import CHROMA_DB_PATH
-from src.embeddings import GeminiEmbeddingFunction
+from src.config import CHROMA_DB_PATH, CHROMA_COLLECTION
+from src.embeddings import embed_texts
 
 
 def vector_search(query: str, k: int = 5) -> List[Dict]:
     """
-    Query the 'research_papers' collection for the k most similar chunks.
+    Query the Chroma collection (config.CHROMA_COLLECTION) for the k most similar chunks.
     Returns a list of dicts: {text, paper_id, chunk_index, source, distance}.
     """
     client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
-    embedding_fn = GeminiEmbeddingFunction()
 
-    collection = client.get_or_create_collection(
-        name="research_papers",
-        embedding_function=embedding_fn,
-    )
+    collection = client.get_collection(name=CHROMA_COLLECTION, embedding_function=None)
 
     results = collection.query(
-        query_texts=[query],
+        query_embeddings=embed_texts([query]),
         n_results=k,
     )
 

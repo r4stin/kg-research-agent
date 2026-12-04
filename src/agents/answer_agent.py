@@ -1,6 +1,8 @@
 # src/agents/answer_agent.py
 
 import asyncio
+import re
+from typing import List
 
 from google.adk.agents import LlmAgent
 from google.adk import Runner
@@ -44,6 +46,12 @@ Guidelines:
 """
 
 
+def cited_items(answer_text: str, items: List[EvidenceItem]) -> List[EvidenceItem]:
+    """Return the evidence items cited in the answer text as [C1], [C2], ..."""
+    numbers = sorted({int(n) for n in re.findall(r"\[C(\d+)\]", answer_text)})
+    return [items[n - 1] for n in numbers if 1 <= n <= len(items)]
+
+
 def create_answer_agent() -> LlmAgent:
     return LlmAgent(
         model=GEMINI_MODEL,
@@ -79,7 +87,7 @@ async def _run_answer_agent_async(evidence: EvidenceBatch) -> FinalAnswer:
     lines = []
     for idx, item in enumerate(evidence.items, start=1):
         lines.append(
-            f"[E{idx}] CLAIM: {item.claim}\n"
+            f"[C{idx}] CLAIM: {item.claim}\n"
             f"    EVIDENCE: {item.evidence_sentence}\n"
             f"    META: paper_id={item.paper_id}, chunk_index={item.chunk_index}, source={item.source}"
         )
@@ -114,11 +122,11 @@ Write the answer and evidence section as described in your instructions.
     if not final_text:
         raise RuntimeError("Answer agent returned no final response.")
 
-    # We keep citations as the full evidence items we passed in
+    # Citations = the evidence items the answer text actually cites as [C1], [C2], ...
     return FinalAnswer(
         question=evidence.question,
         answer=final_text,
-        citations=evidence.items,
+        citations=cited_items(final_text, evidence.items),
     )
 
 

@@ -4,12 +4,18 @@ from src.agents.planner_agent import plan_question
 from src.agents.retriever_agent import run_retriever
 from src.agents.evidence_agent import run_evidence_agent
 from src.agents.answer_agent import run_answer_agent
+from src.agents.graph_agent import run_graph_expansion
 from src.models.session_state import SessionState
-from src.models.agent_messages import FinalAnswer
+from src.models.agent_messages import FinalAnswer, EvidenceBatch
 
 
-def handle_one_turn(question: str, session_state: SessionState) -> FinalAnswer:
-    """Run one full planner → retriever → evidence → answer cycle with session memory."""
+def handle_one_turn(
+    question: str,
+    session_state: SessionState,
+    use_graph: bool = True,
+    graph_limit: int = 5,
+) -> FinalAnswer:
+    """Run one planner → retriever → evidence → (graph) → answer cycle with session memory."""
 
     # 1) Build history context for the planner (short-term memory)
     history_context = session_state.build_history_context(max_turns=3)
@@ -29,6 +35,11 @@ def handle_one_turn(question: str, session_state: SessionState) -> FinalAnswer:
 
     # 4) Evidence extraction
     evidence_batch = run_evidence_agent(ctx, question)
+
+    # 4b) Graph expansion
+    if use_graph:
+        extra = run_graph_expansion(ctx, already_have=evidence_batch.items, limit=graph_limit)
+        evidence_batch = EvidenceBatch(question=question, items=evidence_batch.items + extra)
 
     # 5) Final answer
     final: FinalAnswer = run_answer_agent(evidence_batch)

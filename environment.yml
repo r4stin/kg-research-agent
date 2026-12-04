@@ -18,4 +18,5 @@ dependencies:
       - pydantic
       - tqdm
       - rich
+      - sentence-transformers
 

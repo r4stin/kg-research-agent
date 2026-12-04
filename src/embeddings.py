@@ -1,49 +1,35 @@
 # src/embeddings.py
+"""Local text embeddings (SentenceTransformers) for chunks and queries."""
+from functools import lru_cache
 from typing import List
-import google.generativeai as genai
-from chromadb.utils.embedding_functions import EmbeddingFunction
 
-from src.config import GOOGLE_API_KEY  # note: src.config import
-
-if not GOOGLE_API_KEY:
-    raise RuntimeError("GOOGLE_API_KEY is not set in the environment.")
-
-genai.configure(api_key=GOOGLE_API_KEY)
-
-EMBEDDING_MODEL = "models/text-embedding-004"  # you can tweak this later
+from src.config import EMBEDDING_MODEL
 
 
-class GeminiEmbeddingFunction(EmbeddingFunction):
-    """
-    Chroma-compatible embedding function that uses Gemini embeddings.
+@lru_cache(maxsize=1)
+def _load_model():
+    from sentence_transformers import SentenceTransformer
 
-    Why we inherit from EmbeddingFunction:
-    - Chroma can introspect this object (e.g. name(), etc.)
-    - It makes future changes safer as Chroma evolves.
-    """
+    return SentenceTransformer(EMBEDDING_MODEL, device="cpu")
 
-    def __init__(self, model: str = EMBEDDING_MODEL):
-        self.model = model
 
-    def __call__(self, texts: List[str]) -> List[List[float]]:
-        # Chroma calls this to embed lists of strings
-        if isinstance(texts, str):
-            texts = [texts]
+def embed_texts(texts: List[str]) -> List[List[float]]:
+    """Return L2-normalised embeddings for a list of strings."""
+    model = _load_model()
+    vectors = model.encode(
+        list(texts),
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+        show_progress_bar=False,
+    )
+    return vectors.tolist()
 
-        embeddings: List[List[float]] = []
-        for text in texts:
-            result = genai.embed_content(
-                model=self.model,
-                content=text,
-            )
-            embeddings.append(result["embedding"])
-        return embeddings
 
-    def name(self) -> str:
-        """
-        Name identifier for this embedding function.
+def max_tokens() -> int:
+    """Token limit of the embedding model."""
+    return int(_load_model().max_seq_length)
 
-        Chroma uses this to check whether the same collection is being
-        loaded with a different embedding configuration.
-        """
-        return f"gemini-{self.model}"
+
+def count_tokens(text: str) -> int:
+    """Number of tokens in `text` for the embedding model."""
+    return len(_load_model().tokenizer(text, add_special_tokens=True)["input_ids"])

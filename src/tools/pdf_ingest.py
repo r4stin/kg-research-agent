@@ -6,8 +6,8 @@ import uuid
 import chromadb
 from pypdf import PdfReader
 
-from src.config import PDF_STORAGE, CHROMA_DB_PATH
-from src.embeddings import GeminiEmbeddingFunction
+from src.config import PDF_STORAGE, CHROMA_DB_PATH, CHROMA_COLLECTION, EMBEDDING_MODEL
+from src.embeddings import embed_texts, count_tokens, max_tokens
 
 
 def extract_text_from_pdf(pdf_path: Path) -> str:
@@ -50,7 +50,7 @@ def build_or_update_vector_store():
     so you can later detect duplicates if you want.
     """
     pdf_dir = Path(PDF_STORAGE)
-    pdf_files = list(pdf_dir.glob("*.pdf"))
+    pdf_files = sorted(pdf_dir.glob("*.pdf"))
 
     if not pdf_files:
         print(f"No PDFs found in {pdf_dir}. Add at least one and rerun.")
@@ -60,11 +60,11 @@ def build_or_update_vector_store():
 
     # Set up Chroma persistent client
     client = chromadb.PersistentClient(path=CHROMA_DB_PATH)
-    embedding_fn = GeminiEmbeddingFunction()
 
     collection = client.get_or_create_collection(
-        name="research_papers",
-        embedding_function=embedding_fn,
+        name=CHROMA_COLLECTION,
+        embedding_function=None,
+        metadata={"hnsw:space": "cosine", "embedding_model": EMBEDDING_MODEL},
     )
 
     all_documents: List[str] = []
@@ -98,12 +98,18 @@ def build_or_update_vector_store():
         print("No non-empty chunks to add.")
         return
 
-    print(f"Adding {len(all_documents)} chunks to Chroma collection 'research_papers'...")
+    limit = max_tokens()
+    too_long = sum(count_tokens(doc) > limit for doc in all_documents)
+    print(f"Embedding model: {EMBEDDING_MODEL} (token limit {limit}); "
+          f"{too_long} of {len(all_documents)} chunks exceed it.")
 
-    collection.add(
+    print(f"Writing {len(all_documents)} chunks to Chroma collection {CHROMA_COLLECTION!r}...")
+
+    collection.upsert(
         ids=all_ids,
         documents=all_documents,
         metadatas=all_metadatas,
+        embeddings=embed_texts(all_documents),
     )
 
     print("Ingestion complete.")
